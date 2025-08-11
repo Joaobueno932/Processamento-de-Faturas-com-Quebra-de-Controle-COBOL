@@ -1,0 +1,180 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. INVOICE-PROCESSOR.
+       AUTHOR. DESENVOLVEDOR.
+       DATE-WRITTEN. 2025-01-08.
+       
+       ENVIRONMENT DIVISION.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT INVOICE-IN ASSIGN TO "INVOICES.DAT"
+               ORGANIZATION IS LINE SEQUENTIAL.
+           SELECT INVOICE-REPORT ASSIGN TO "INVOICE_REPORT.RPT"
+               ORGANIZATION IS LINE SEQUENTIAL.
+       
+       DATA DIVISION.
+       FILE SECTION.
+       FD INVOICE-IN.
+       01 INVOICE-RECORD.
+           05 INV-CUSTOMER-ID    PIC 9(5).
+           05 INV-INVOICE-NUMBER PIC 9(8).
+           05 INV-ITEM-CODE      PIC X(10).
+           05 INV-QUANTITY       PIC 9(3).
+           05 INV-UNIT-PRICE     PIC 9(4)V99.
+       
+       FD INVOICE-REPORT.
+       01 REPORT-LINE          PIC X(132).
+       
+       WORKING-STORAGE SECTION.
+       01 WS-EOF-INVOICE       PIC X VALUE 'N'.
+       01 WS-CURRENT-DATE      PIC 9(8).
+       01 WS-PAGE-NUMBER       PIC 9(3) VALUE ZERO.
+       01 WS-LINE-COUNT        PIC 9(3) VALUE ZERO.
+       01 WS-MAX-LINES         PIC 9(3) VALUE 50.
+       
+       01 WS-TOTALS.
+           05 WS-GRAND-TOTAL     PIC 9(9)V99 VALUE ZERO.
+           05 WS-CUSTOMER-TOTAL  PIC 9(9)V99 VALUE ZERO.
+           05 WS-PREV-CUSTOMER-ID PIC 9(5).
+       
+       01 WS-REPORT-HEADER.
+           05 FILLER             PIC X(40) VALUE SPACES.
+           05 FILLER             PIC X(30) VALUE "RELATORIO DE FATURAS".
+           05 FILLER             PIC X(10) VALUE SPACES.
+           05 FILLER             PIC X(5) VALUE "PAG ".
+           05 RH-PAGE-NUM        PIC ZZZ9.
+           05 FILLER             PIC X(5) VALUE SPACES.
+           05 RH-DATE            PIC 99/99/9999.
+       
+       01 WS-COLUMN-HEADER.
+           05 FILLER             PIC X(10) VALUE "CLIENTE ID".
+           05 FILLER             PIC X(15) VALUE "FATURA NUM.".
+           05 FILLER             PIC X(12) VALUE "ITEM COD.".
+           05 FILLER             PIC X(10) VALUE "QUANT.".
+           05 FILLER             PIC X(10) VALUE "PRECO UN.".
+           05 FILLER             PIC X(10) VALUE "TOTAL ITEM".
+       
+       01 WS-DETAIL-LINE.
+           05 DL-CUSTOMER-ID     PIC 9(5).
+           05 FILLER             PIC X(2) VALUE SPACES.
+           05 DL-INVOICE-NUMBER  PIC 9(8).
+           05 FILLER             PIC X(2) VALUE SPACES.
+           05 DL-ITEM-CODE       PIC X(10).
+           05 FILLER             PIC X(2) VALUE SPACES.
+           05 DL-QUANTITY        PIC ZZZ9.
+           05 FILLER             PIC X(2) VALUE SPACES.
+           05 DL-UNIT-PRICE      PIC ZZZ9.99.
+           05 FILLER             PIC X(2) VALUE SPACES.
+           05 DL-ITEM-TOTAL      PIC ZZZZZZ9.99.
+       
+       01 WS-CUSTOMER-SUMMARY-LINE.
+           05 FILLER             PIC X(10) VALUE "TOTAL CLIENTE ".
+           05 CSL-CUSTOMER-ID    PIC 9(5).
+           05 FILLER             PIC X(5) VALUE SPACES.
+           05 FILLER             PIC X(10) VALUE "VALOR: ".
+           05 CSL-CUSTOMER-TOTAL PIC ZZZ,ZZZ.99.
+       
+       01 WS-GRAND-TOTAL-LINE.
+           05 FILLER             PIC X(30) VALUE "TOTAL GERAL DE FATURAS: ".
+           05 GTL-GRAND-TOTAL    PIC ZZZ,ZZZ,ZZZ.99.
+       
+       PROCEDURE DIVISION.
+       MAIN-LOGIC.
+           PERFORM INITIALIZE-PROGRAM.
+           PERFORM PROCESS-INVOICES UNTIL WS-EOF-INVOICE = 'Y'.
+           PERFORM FINALIZE-PROGRAM.
+           STOP RUN.
+       
+       INITIALIZE-PROGRAM.
+           OPEN INPUT INVOICE-IN.
+           OPEN OUTPUT INVOICE-REPORT.
+           
+           ACCEPT WS-CURRENT-DATE FROM DATE YYYYMMDD.
+           MOVE WS-CURRENT-DATE(1:4) TO RH-DATE(7:4).
+           MOVE WS-CURRENT-DATE(5:2) TO RH-DATE(4:2).
+           MOVE WS-CURRENT-DATE(7:2) TO RH-DATE(1:2).
+           
+           PERFORM WRITE-REPORT-HEADER.
+           
+           READ INVOICE-IN
+               AT END MOVE 'Y' TO WS-EOF-INVOICE
+           END-READ.
+           
+           IF WS-EOF-INVOICE = 'N'
+               MOVE INV-CUSTOMER-ID TO WS-PREV-CUSTOMER-ID
+           END-IF.
+       
+       WRITE-REPORT-HEADER.
+           ADD 1 TO WS-PAGE-NUMBER.
+           MOVE WS-PAGE-NUMBER TO RH-PAGE-NUM.
+           MOVE WS-REPORT-HEADER TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE SPACES TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE WS-COLUMN-HEADER TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE SPACES TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE ZERO TO WS-LINE-COUNT.
+       
+       PROCESS-INVOICES.
+           IF INV-CUSTOMER-ID NOT = WS-PREV-CUSTOMER-ID
+               PERFORM WRITE-CUSTOMER-SUMMARY
+               MOVE INV-CUSTOMER-ID TO WS-PREV-CUSTOMER-ID
+               MOVE ZERO TO WS-CUSTOMER-TOTAL
+           END-IF.
+           
+           PERFORM PROCESS-DETAIL-LINE.
+           
+           READ INVOICE-IN
+               AT END MOVE 'Y' TO WS-EOF-INVOICE
+           END-READ.
+       
+       PROCESS-DETAIL-LINE.
+           MOVE INV-CUSTOMER-ID TO DL-CUSTOMER-ID.
+           MOVE INV-INVOICE-NUMBER TO DL-INVOICE-NUMBER.
+           MOVE INV-ITEM-CODE TO DL-ITEM-CODE.
+           MOVE INV-QUANTITY TO DL-QUANTITY.
+           MOVE INV-UNIT-PRICE TO DL-UNIT-PRICE.
+           
+           COMPUTE DL-ITEM-TOTAL = INV-QUANTITY * INV-UNIT-PRICE.
+           ADD DL-ITEM-TOTAL TO WS-CUSTOMER-TOTAL.
+           ADD DL-ITEM-TOTAL TO WS-GRAND-TOTAL.
+           
+           MOVE WS-DETAIL-LINE TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           ADD 1 TO WS-LINE-COUNT.
+           IF WS-LINE-COUNT >= WS-MAX-LINES
+               PERFORM WRITE-REPORT-HEADER
+           END-IF.
+       
+       WRITE-CUSTOMER-SUMMARY.
+           MOVE WS-PREV-CUSTOMER-ID TO CSL-CUSTOMER-ID.
+           MOVE WS-CUSTOMER-TOTAL TO CSL-CUSTOMER-TOTAL.
+           
+           MOVE SPACES TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE WS-CUSTOMER-SUMMARY-LINE TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE SPACES TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           ADD 4 TO WS-LINE-COUNT.
+           IF WS-LINE-COUNT >= WS-MAX-LINES
+               PERFORM WRITE-REPORT-HEADER
+           END-IF.
+       
+       FINALIZE-PROGRAM.
+           PERFORM WRITE-CUSTOMER-SUMMARY. *> Write last customer summary
+           
+           MOVE SPACES TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           MOVE WS-GRAND-TOTAL TO GTL-GRAND-TOTAL.
+           MOVE WS-GRAND-TOTAL-LINE TO REPORT-LINE.
+           WRITE REPORT-LINE.
+           
+           CLOSE INVOICE-IN.
+           CLOSE INVOICE-REPORT.
+           
+           DISPLAY "PROCESSAMENTO DE FATURAS CONCLUIDO."
+           DISPLAY "TOTAL GERAL DE FATURAS: " WS-GRAND-TOTAL.
+
+
